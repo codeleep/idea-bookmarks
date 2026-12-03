@@ -1,7 +1,7 @@
 <idea-plugin require-restart="true">
   <id>intellij.bookmarks.plugin</id>
   <name>Bookmarks Manager (Local Source Build)</name>
-  <version>262.11879.100.12</version>
+  <version>262.11879.100.14</version>
   <idea-version since-build="262.11879.100" until-build="262.11879.100"/>
   <description>Marks lines of code, files, folders, classes, and editor tabs for quick navigation,
     supports anonymous and mnemonic bookmarks accessible via keyboard shortcuts,
@@ -12,6 +12,11 @@
   </dependencies>
   <content namespace="jetbrains">
     <module name="intellij.platform.bookmarks" loading="required"/>
+    <module name="intellij.platform.bookmarks.diagrams" loading="optional"/>
+    <module name="intellij.platform.bookmarks.database.diagrams" loading="optional"/>
+    <module name="intellij.platform.bookmarks.maven.diagrams" loading="optional"/>
+    <module name="intellij.platform.bookmarks.spring.runtime" loading="optional"/>
+    <module name="intellij.platform.bookmarks.profiler.frames" loading="optional"/>
     <module name="intellij.platform.debugger.impl.bookmarks"/>
     <module name="intellij.platform.vcs.log.impl.bookmarks" loading="optional"/>
   </content>

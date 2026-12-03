@@ -24,9 +24,32 @@ BUILD_NUMBER = ET.parse(PLUGIN_DESCRIPTOR).getroot().find("idea-version").get("s
 PLUGIN_VERSION = ET.parse(PLUGIN_DESCRIPTOR).getroot().findtext("version")
 MODULES = [
     ("intellij.platform.bookmarks", "core", "src/com"),
+    ("intellij.platform.bookmarks.diagrams", "diagrams", "src"),
+    ("intellij.platform.bookmarks.database.diagrams", "database-diagrams", "src"),
+    ("intellij.platform.bookmarks.maven.diagrams", "maven-diagrams", "src"),
+    ("intellij.platform.bookmarks.spring.runtime", "spring-runtime", "src"),
+    ("intellij.platform.bookmarks.profiler.frames", "profiler-frames", "src"),
     ("intellij.platform.debugger.impl.bookmarks", "debugger", "src"),
     ("intellij.platform.vcs.log.impl.bookmarks", "vcs", "src"),
 ]
+
+
+UML_JAR = "plugins/uml/lib/uml-support.jar"
+DIAGRAM_COMPILE_JARS = {
+    "diagrams": (UML_JAR, "plugins/java/lib/intellij.java.psi.jar"),
+    "database-diagrams": (UML_JAR, "plugins/DatabaseTools/lib/modules/intellij.database.jar",
+                          "plugins/DatabaseTools/lib/modules/intellij.database.core.impl.jar"),
+    "maven-diagrams": (UML_JAR, "plugins/uml/lib/modules/intellij.diagram.maven.jar",
+                       "plugins/maven-plugin/lib/intellij.maven.jar", "plugins/maven-plugin/lib/intellij.maven.model.jar",
+                       "plugins/maven-plugin/lib/maven-server.jar"),
+    "spring-runtime": (UML_JAR, "plugins/spring-boot-plugin/lib/modules/intellij.spring.boot.run.jar",
+                       "plugins/spring-boot-plugin/lib/modules/intellij.spring.boot.run.shared.jar",
+                       "plugins/spring-boot-plugin/lib/modules/intellij.spring.boot.shared.jar",
+                       "plugins/spring-boot-plugin/lib/modules/intellij.spring.boot.run.diagram.jar",
+                       "plugins/Spring/lib/modules/intellij.spring.jar", "plugins/Spring/lib/modules/intellij.spring.graph.jar",
+                       "plugins/java/lib/intellij.java.psi.jar"),
+    "profiler-frames": ("plugins/java/lib/modules/intellij.profiler.ultimate.jar",),
+}
 
 
 def sdk_contents(path):
@@ -109,7 +132,13 @@ def build(sdk):
         sources = sorted(p for p in source_root.rglob("*") if p.suffix in (".kt", ".java"))
         classes = classes_root / name
         classes.mkdir(parents=True)
-        module_classpath = os.pathsep.join(classpath)
+        module_jars = classpath
+        if relative in DIAGRAM_COMPILE_JARS:
+            extra = [sdk / path for path in DIAGRAM_COMPILE_JARS[relative]]
+            if missing := [path for path in extra if not path.is_file()]:
+                raise SystemExit(f"Bundled diagram SDK missing: {missing}")
+            module_jars = [*classpath, *map(str, extra)]
+        module_classpath = os.pathsep.join(module_jars)
         args_file = output / f"{name}.kotlinc.args"
         compiler_args = [
             "-no-stdlib", "-no-reflect", "-jvm-target", "25", "-api-version", "2.4",
@@ -124,7 +153,7 @@ def build(sdk):
         java_sources = [p for p in sources if p.suffix == ".java"]
         if java_sources:
             javac_args = ["-encoding", "UTF-8", "--release", "25", "-proc:none",
-                          "-classpath", os.pathsep.join([str(classes), *classpath]),
+                          "-classpath", os.pathsep.join([str(classes), *module_jars]),
                           "-d", str(classes), *map(str, java_sources)]
             javac_file = output / f"{name}.javac.args"
             javac_file.write_text("\n".join(json.dumps(arg, ensure_ascii=False) for arg in javac_args))

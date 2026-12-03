@@ -32,6 +32,11 @@ class BookmarkWorkbenchFactory : ToolWindowFactory, DumbAware {
 
   companion object {
     const val ID = "书签阅读工作台"
+    fun currentReader(project: Project): BookmarkReadingPanel? {
+      val window = ToolWindowManager.getInstance(project).getToolWindow(ID) ?: return null
+      return (window.contentManager.selectedContent?.component as? BookmarkWorkbenchPanel)?.currentReader()
+    }
+
     @JvmStatic fun open(project: Project, tab: Int, groupId: String? = null, bookmarkId: String? = null) {
       val window = ToolWindowManager.getInstance(project).getToolWindow(ID) ?: return
       window.activate { (window.contentManager.selectedContent?.component as? BookmarkWorkbenchPanel)?.select(tab, groupId, bookmarkId) }
@@ -56,10 +61,15 @@ class BookmarkWorkbenchPanel(project: Project, manager: BookmarksManagerImpl) : 
     add(tabs, BorderLayout.CENTER)
     Disposer.register(this, reader); Disposer.register(this, impact); Disposer.register(this, relations)
   }
+  fun currentReader(): BookmarkReadingPanel? = reader.takeIf { tabs.selectedIndex == 0 }
+
   fun select(tab: Int, groupId: String?, bookmarkId: String?) {
     tabs.selectedIndex = tab.coerceIn(0, 2)
     when (tabs.selectedIndex) {
-      0 -> reader.selectGroup(groupId)
+      0 -> {
+        reader.selectGroup(groupId)
+        bookmarkId?.let(reader::selectStation)
+      }
       1 -> impact.selectBookmark(bookmarkId)
       2 -> relations.selectBookmark(bookmarkId)
     }

@@ -29,6 +29,14 @@
     <module name="intellij.platform.util.ui"/>
   </dependencies>
   <!-- endregion -->
+  <extensionPoints>
+    <extensionPoint qualifiedName="com.intellij.bookmarks.diagramSupport"
+                    interface="com.intellij.ide.bookmark.BookmarkDiagramSupport" dynamic="true"/>
+    <extensionPoint qualifiedName="com.intellij.bookmarks.profilerFrames"
+                    interface="com.intellij.ide.bookmark.BookmarkProfilerFrames" dynamic="true"/>
+    <extensionPoint qualifiedName="com.intellij.bookmarks.springRuntime"
+                    interface="com.intellij.ide.bookmark.BookmarkSpringRuntime" dynamic="true"/>
+  </extensionPoints>
   <extensions defaultExtensionNs="com.intellij">
     <tasks.contextProvider implementation="com.intellij.ide.bookmark.context.BookmarkContextProvider" order="last"/>
     <projectService serviceImplementation="com.intellij.ide.bookmarks.BookmarkManager" open="true"/>
@@ -63,6 +71,8 @@
 
   <actions resource-bundle="messages.ActionsBundle">
     <group id="Bookmarks.SourceAnalysis" class="com.intellij.ide.bookmark.actions.BookmarkSourceActionsGroup" popup="true" text="源码分析"/>
+    <action id="Bookmarks.CollectDiagramObjects" class="com.intellij.ide.bookmark.actions.CollectBookmarkDiagramObjectsAction"/>
+    <action id="Bookmarks.FindDiagramRequests" class="com.intellij.ide.bookmark.actions.FindBookmarkDiagramRequestsAction"/>
     <action id="Bookmarks.EditRouteNote" class="com.intellij.ide.bookmark.actions.EditBookmarkRouteNoteAction"/>
     <action id="Bookmarks.AddSourceResults" class="com.intellij.ide.bookmark.actions.AddSourceResultsToBookmarksAction">
       <add-to-group group-id="UsageView.Popup" anchor="last"/>

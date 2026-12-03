@@ -1,0 +1,20 @@
+<idea-plugin>
+  <dependencies>
+    <module name="intellij.platform.bookmarks"/>
+    <plugin id="com.intellij.diagram"/>
+    <plugin id="org.jetbrains.idea.maven"/>
+    <module name="intellij.diagram.maven"/>
+    <module name="intellij.maven"/>
+    <module name="intellij.maven.model"/>
+  </dependencies>
+  <actions>
+    <action id="Bookmarks.JumpMavenDeclaration" class="com.intellij.ide.bookmark.diagram.maven.JumpMavenDeclarationAction"
+            text="打开 Maven 依赖声明">
+      <add-to-group group-id="UML.DefaultGraphPopup" anchor="last"/>
+    </action>
+    <action id="Bookmarks.CaptureMavenPath" class="com.intellij.ide.bookmark.diagram.maven.CaptureMavenPathAction"
+            text="保存 Maven 引入链…">
+      <add-to-group group-id="UML.DefaultGraphPopup" anchor="last"/>
+    </action>
+  </actions>
+</idea-plugin>

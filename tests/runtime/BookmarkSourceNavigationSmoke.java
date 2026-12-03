@@ -136,7 +136,11 @@ public final class BookmarkSourceNavigationSmoke {
       } finally {
         edt(()->manager.loadState(original));restored(manager);com.intellij.openapi.util.Disposer.dispose(lifetime);
       }
-      for(var operation:BookmarkSourceNavigation.Operation.values())check(ActionManager.getInstance().getAction(operation.getActionId())!=null,"native source operation resolves: "+operation.name());
+      for (var operation : BookmarkSourceNavigation.Operation.values()) {
+        if (operation.getDiagramProvider() != null && !BookmarkDiagramSupport.Companion.hasProvider(operation.getDiagramProvider())) continue;
+        check(ActionManager.getInstance().getAction(operation.getActionId()) != null,
+              "native source operation resolves: " + operation.name());
+      }
       var action=ActionManager.getInstance().getAction("Bookmarks.AddSourceResults");
       for(String group:List.of("UsageView.Popup","HierarchyPopupMenu.Common","UML.DefaultGraphPopup"))check(Arrays.asList(BookmarkSmokeStarter.children((ActionGroup)ActionManager.getInstance().getAction(group))).contains(action),"result action joins native menu "+group);
       String target=manager.getGroupId(manager.getGroup("研究入口"));String other=manager.getGroupId(manager.getGroup("另一条路线"));
@@ -183,13 +187,68 @@ public final class BookmarkSourceNavigationSmoke {
       var progress=store.route(state,target);long epoch=store.contextRevision();String markdown="# 为什么看这里\n\n保留 **中文**、Tab\t及证据。\n";
       edt(()->store.saveRouteNote(snapshot,epoch,target,firstId,"",markdown));
       check(store.route(state,target).getNotes().getFirst().getMarkdown().equals(markdown)&&store.route(state,other).getNotes().isEmpty(),"route step explanations remain independent for a shared bookmark in different routes");
+      var snapshots = List.of("file:///a.jfr", "file:///b.jfr", "file:///a.jfr");
+      edt(()->{
+        store.saveRouteDiagramRoot(snapshot,epoch,target,firstId);
+        store.addProfilerSnapshots(snapshot,epoch,target,firstId,snapshots);
+      });
+      var dependency = new BookmarkMavenPath();
+      dependency.setPomUrl("file:///pom.xml");
+      dependency.getCoordinates().addAll(List.of("fixture:application:1", "fixture:direct:jar:1 [compile]", "fixture:transitive:jar:2 [runtime]"));
+      var frame = new BookmarkProfilerFrame();
+      frame.setUrl("file:///a.jfr");
+      frame.setSnapshotSize(100);
+      frame.setSnapshotModified(1000);
+      frame.setMetric("CPU Samples");
+      frame.setThread("42 · worker");
+      frame.getStack().addAll(List.of("fixture.Main#caller()V", "fixture.Main#work(I)V"));
+      var runtime = new BookmarkSpringRuntimeTarget();
+      runtime.setConfiguration("Spring Boot · rolling");
+      runtime.setContext("application");
+      edt(()->{
+        store.addMavenPath(snapshot,epoch,target,firstId,dependency);
+        store.addMavenPath(snapshot,epoch,target,firstId,dependency);
+        store.addProfilerFrame(snapshot,epoch,target,firstId,frame);
+        store.addProfilerFrame(snapshot,epoch,target,firstId,frame);
+        store.rememberSpringTarget(snapshot,epoch,target,firstId,runtime);
+      });
       progress.getCompleted().add(firstId);progress.setCurrentId(firstId);
       edt(()->store.updateRouteProgress(snapshot,progress,epoch));
+      var diagramRoute=store.route(state,target);
+      check(diagramRoute.getDiagramRootId().equals(firstId)&&diagramRoute.getProfilerSnapshots().size()==2,
+            "route progress retains the diagram root and distinct local profiler snapshots");
+      check(diagramRoute.getMavenPaths().size()==1 && diagramRoute.getMavenPaths().getFirst().getCoordinates().equals(dependency.getCoordinates()) &&
+        diagramRoute.getProfilerFrames().size()==1 && diagramRoute.getProfilerFrames().getFirst().getStack().equals(frame.getStack()) &&
+        diagramRoute.getSpringTargets().getFirst().getContext().equals(runtime.getContext()),"progress merges preserve and deduplicate native analysis evidence");
+      frame.setSnapshotSize(120);
+      frame.setSnapshotModified(2000);
+      edt(()->store.addProfilerFrame(snapshot,epoch,target,firstId,frame));
+      var rerecorded = store.route(state,target).getProfilerFrames();
+      check(rerecorded.size()==1 && rerecorded.getFirst().getSnapshotSize()==120 && rerecorded.getFirst().getSnapshotModified()==2000,
+        "recapturing a profiler frame refreshes the recording fingerprint");
+      var otherRoute=store.route(state,other);
+      check(otherRoute.getMavenPaths().isEmpty() && otherRoute.getProfilerFrames().isEmpty() && otherRoute.getSpringTargets().isEmpty(),
+        "runtime, profiler and Maven evidence remain isolated by route");
+      check(store.route(state,other).getDiagramRootId().isEmpty()&&store.route(state,other).getProfilerSnapshots().isEmpty(),
+            "shared bookmarks use independent diagram roots and profiler snapshots by route");
       check(store.route(state,target).getNotes().getFirst().getMarkdown().equals(markdown)&&store.route(state,target).getCompleted().contains(firstId),"navigation progress retains the newest route explanation");
       var reading=XmlSerializer.deserialize(XmlSerializer.serialize(store.readingState()),BookmarkReadingState.class);
       check(reading.getRoutes().stream().flatMap(r->r.getNotes().stream()).anyMatch(n->n.getMarkdown().equals(markdown)),"route explanations round trip with the existing branch reading-state serializer");
       edt(()->reject(()->store.saveRouteNote(snapshot,epoch,target,firstId,"","stale"),"a stale route-note editor cannot overwrite another edit"));
       edt(()->store.restoreReading(reading));
+      var restoredRoute=store.route(state,target);
+      check(restoredRoute.getDiagramRootId().equals(firstId)&&restoredRoute.getProfilerSnapshots().size()==2,
+            "branch reading-state serialization restores the diagram root and profiler snapshots");
+      check(restoredRoute.getMavenPaths().getFirst().getPomUrl().equals(dependency.getPomUrl()) &&
+        restoredRoute.getProfilerFrames().getFirst().getThread().equals(frame.getThread()) &&
+        restoredRoute.getProfilerFrames().getFirst().getSnapshotModified()==2000 &&
+        restoredRoute.getSpringTargets().getFirst().getConfiguration().equals(runtime.getConfiguration()),
+        "branch reading state serializes Maven path, runtime context and exact profiler frame");
+      edt(()->reject(()->store.addProfilerFrame(snapshot,epoch,target,firstId,frame),"an old branch context cannot capture profiler frames"));
+      edt(()->reject(()->store.addMavenPath(snapshot,epoch,target,firstId,dependency),"an old branch context cannot save Maven paths"));
+      edt(()->reject(()->store.rememberSpringTarget(snapshot,epoch,target,firstId,runtime),"an old branch context cannot bind Spring runtime targets"));
+      edt(()->reject(()->store.addProfilerSnapshots(snapshot,epoch,target,firstId,List.of("file:///stale.jfr")),
+            "an old branch context cannot attach profiler snapshots"));
       edt(()->reject(()->store.saveRouteNote(snapshot,epoch,target,firstId,markdown,"wrong branch"),"branch context restoration invalidates an old route-note editor"));
       check(manager.captureForExchange().getBookmarks().stream().anyMatch(b->b.getId().equals(firstId)&&Objects.equals(b.getDescription(),description)),"route explanations never change canonical shared descriptions");
       for(var entry:sources.entrySet())check(Files.readString(path.resolve("src/"+entry.getKey()+".java")).equals(entry.getValue()),"source reading preserves source bytes: "+entry.getKey());

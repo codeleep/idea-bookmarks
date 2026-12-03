@@ -1,0 +1,18 @@
+<idea-plugin>
+  <dependencies>
+    <module name="intellij.platform.bookmarks"/>
+    <plugin id="com.intellij.diagram"/>
+    <module name="intellij.java.psi"/>
+    <plugin id="com.intellij.spring.boot"/>
+    <module name="intellij.spring.boot.run"/>
+    <module name="intellij.spring.boot.run.shared"/>
+    <module name="intellij.spring.boot.shared"/>
+    <module name="intellij.spring.boot.run.diagram"/>
+    <module name="intellij.spring"/>
+    <module name="intellij.spring.graph"/>
+  </dependencies>
+  <extensions defaultExtensionNs="com.intellij">
+    <bookmarks.diagramSupport order="first" implementation="com.intellij.ide.bookmark.diagram.spring.SpringDiagramSources"/>
+    <bookmarks.springRuntime implementation="com.intellij.ide.bookmark.diagram.spring.IdeaSpringRuntime"/>
+  </extensions>
+</idea-plugin>
