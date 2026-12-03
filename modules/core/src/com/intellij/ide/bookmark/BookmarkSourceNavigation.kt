@@ -9,6 +9,7 @@ import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.psi.*
 import com.intellij.testFramework.LightVirtualFile
@@ -20,13 +21,17 @@ import java.util.UUID
 
 /** Native analysis stays in IDEA; only explicitly selected local source locations enter the store. */
 object BookmarkSourceNavigation {
-  enum class Operation(val label: String, val actionId: String) {
+  enum class Operation(val label: String, val actionId: String, val diagramProvider: String? = null) {
     DEFINITION("快速查看定义", "QuickImplementations"), DOCUMENTATION("查看文档", "QuickJavaDoc"),
     IMPLEMENTATIONS("查找实现", "GotoImplementation"), PARENTS("查看父类／父方法", "GotoSuperMethod"),
     TYPES("类型层次（继承／实现）", "TypeHierarchy"), METHODS("方法重写层次", "MethodHierarchy"),
     CALLS("调用层次", "CallHierarchy"), USAGES("查找引用", "FindUsages"),
     INPUTS("数据从哪里来", "SliceBackward"), OUTPUTS("数据流向哪里", "SliceForward"),
-    DIAGRAM("原生类图", "ShowUmlDiagram"), HISTORY("查看代码历史", "Vcs.ShowHistoryForBlock")
+    DIAGRAM("原生类图", "ShowUmlDiagram"),
+    SERVICES_DIAGRAM("Endpoints 服务图", "ShowWholeProjectMicroservicesDiagram", "Microservices"),
+    SPRING_DIAGRAM("Spring Bean 依赖图", "ShowBeansDiagramAction", "SPRING"),
+    MAVEN_DIAGRAM("Maven 依赖图", "ShowUmlDiagram", "MAVEN"),
+    HISTORY("查看代码历史", "Vcs.ShowHistoryForBlock")
   }
 
   data class Point(val url: String, val offset: Int, val line: Int, val lineText: String, val stamp: Long, val label: String) {
@@ -89,6 +94,12 @@ object BookmarkSourceNavigation {
       else -> value(context.getData(CommonDataKeys.PSI_ELEMENT))
     }
     require(points.size <= MAX_SELECTION) { "一次最多整理 $MAX_SELECTION 个位置，请缩小原生查询范围" }
+    return Selection(points.filterNotNull().distinctBy { it.url to it.line }, points.count { it == null })
+  }
+
+  fun declarations(project: Project, elements: List<PsiElement?>): Selection {
+    require(elements.size <= MAX_SELECTION) { "一次最多整理 $MAX_SELECTION 个位置，请缩小原生查询范围" }
+    val points = elements.map { point(project, it) }
     return Selection(points.filterNotNull().distinctBy { it.url to it.line }, points.count { it == null })
   }
 
@@ -166,6 +177,13 @@ object BookmarkSourceNavigation {
         Symbol("$name · 第 ${offset - start + 1} 列", SimpleContext.build(project, psi, editor, element), offset, doc.modificationStamp)
       }
     }
+  }
+
+  fun fileContext(project: Project, file: VirtualFile, element: PsiElement? = null): DataContext? {
+    val psi = ReadAction.compute<PsiFile?, RuntimeException> { PsiManager.getInstance(project).findFile(file) } ?: return null
+    return com.intellij.openapi.actionSystem.impl.SimpleDataContext.builder()
+      .add(CommonDataKeys.PROJECT, project).add(CommonDataKeys.PSI_FILE, psi)
+      .add(CommonDataKeys.PSI_ELEMENT, element ?: psi).add(CommonDataKeys.VIRTUAL_FILE, file).build()
   }
 
   private object SimpleContext {

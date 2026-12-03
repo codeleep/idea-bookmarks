@@ -13,7 +13,7 @@
 | 上游提交 | `32cd543bd4ee8e36118f392f28d07da04078849d` |
 | 插件 ID | `intellij.bookmarks.plugin` |
 | 插件名称 | `Bookmarks Manager (Local Source Build)` |
-| 插件版本 | `262.11879.100.12` |
+| 插件版本 | `262.11879.100.14` |
 | 验证环境 | 官方 IDEA 2026.2.4，macOS Apple Silicon，Java 25 |
 
 **安装采用 IDEA 的用户级插件更新机制。** 沿用官方插件 ID、Action ID 和服务接口，使用带稳定 ID 的独立书签表、分组树及引用结构，开发版本在用户插件目录中优先加载。IDE 中只有一套 Bookmarks，现有 Java、VCS、调试器和任务上下文可以继续使用相同接口。卸载这个用户级更新并重启后，IDEA 会使用安装目录内原有的内置版本；新格式数据的降级边界见 [存储说明](docs/STORAGE.md)。
@@ -28,6 +28,8 @@
 | `modules/core/resources/` | 核心服务、工具窗口和 Action 注册 |
 | `modules/debugger/` | 调试断点列表适配 |
 | `modules/vcs/` | VCS Log 书签适配 |
+| `modules/diagrams/`、`modules/database-diagrams/` | Java 类图、服务图和数据库 ER 图 |
+| `modules/spring-runtime/`、`modules/maven-diagrams/`、`modules/profiler-frames/` | Spring Bean 图与运行上下文、Maven 依赖引入链、Profiler 栈帧 |
 | `plugin/plugin.xml` | 插件名称、版本、目标 IDEA 构建号、模块声明 |
 | `official/` | 185 个原始文件，含公开 API、原始构建定义、图标、快捷键、适配器、测试及 RPC 相关公开源码 |
 | `source-manifest.json` | 上游来源、提交号、每个原始文件的 SHA-256 |
@@ -41,7 +43,7 @@
 | `docs/AI_BOOKMARKS.md` | AI 整理分组、共享描述、路线本站说明、原生分析结果及分支历史的指南 |
 | `tools/bookmarks_store.py` | AI 可用的 JSON 导出、校验和带备份写回工具 |
 
-本次 ZIP 包含核心、调试器和 VCS 三个桌面模块。公开 API、Favorites 桥接、Java 包及原分支监听器、上下文归档由官方 SDK 提供，对应公开源码已保留。书签上下文适配器在本插件内升级，用于完整恢复新存储结构。`modules/core/src/rpc/` 以及 `official/` 中的 backend/frontend 源码保留供参考，当前桌面构建不包含 Remote Development。官方描述引用的 `intellij.platform.frontend.split.bookmarks` 在该标签的 Community 公开仓库中没有实现源码，因此没有伪造或以反编译代码补齐。
+安装包包含核心、调试器、VCS 和原生图表集成。图表入口随 IDEA 对应的宿主模块启用。公开 API、Favorites 桥接、Java 包及原分支监听器、上下文归档由官方 SDK 提供，对应公开源码已保留。书签上下文适配器在本插件内升级，用于完整恢复新存储结构。`modules/core/src/rpc/` 以及 `official/` 中的 backend/frontend 源码保留供参考，当前桌面构建不包含 Remote Development。官方描述引用的 `intellij.platform.frontend.split.bookmarks` 在该标签的 Community 公开仓库中没有实现源码，因此没有伪造或以反编译代码补齐。
 
 ## 3. 准备与打开工程
 
@@ -63,7 +65,7 @@ SDK 的绝对路径仅写入本地 `.idea/` 和根目录 `.iml`，这两类文�
 
 ## 4. 构建与开发运行
 
-构建安装包，产物为 `dist/bookmarks-desktop-262.11879.100.12.zip`。
+构建安装包，产物为 `dist/bookmarks-desktop-262.11879.100.14.zip`。
 
 ```bash
 ./gradlew buildPlugin
@@ -96,7 +98,7 @@ python3 tools/build.py --idea-home "$BOOKMARKS_IDEA_HOME"
 **只有推送匹配版本的 tag 才会打包分发并发布 Release。** 分支推送、PR 和合入 `main` 只做编译及 IDE 运行验证，不上传正式安装包，也不创建 Release 或自动创建 tag。
 
 1. 在 `feature/<名称>` 或 `fixbug/<名称>` 分支开发，通过 PR 合入 `main`。
-2. 需要发版时，确认 `plugin/plugin.xml` 的版本号，在对应的 `main` 已合入提交上创建并推送 `v<版本号>` tag，例如 `v262.11879.100.12`。
+2. 需要发版时，确认 `plugin/plugin.xml` 的版本号，在对应的 `main` 已合入提交上创建并推送 `v<版本号>` tag，例如 `v262.11879.100.14`。
 3. tag 工作流校验版本、提交及 `main` 归属，构建验证成功后上传安装包、完整源码及报告，创建对应 Release。
 4. 在 IDEA 中执行 **Install Plugin from Disk**，直接选择 Release 中的 ZIP，然后重启。
 
@@ -114,9 +116,9 @@ python3 tools/build.py --idea-home "$BOOKMARKS_IDEA_HOME"
 
 1. 确认 `Help → About` 中的版本为 IDEA 2026.2.4，构建号 `262.11879.100`。
 2. 打开 `Settings → Plugins → 齿轮 → Install Plugin from Disk`。
-3. 选择 `dist/bookmarks-desktop-262.11879.100.12.zip`。
+3. 选择 `dist/bookmarks-desktop-262.11879.100.14.zip`。
 4. 确认本地构建插件的来源提示，应用设置并重启 IDEA。
-5. 已安装插件中应显示 `Bookmarks Manager (Local Source Build)`，版本 `262.11879.100.12`。
+5. 已安装插件中应显示 `Bookmarks Manager (Local Source Build)`，版本 `262.11879.100.14`。
 6. 打开 `View → Tool Windows → Bookmarks`，添加和导航书签。
 
 本机旧版 IDEA 2025.2.1 不在兼容范围内。用户插件目录由 IDEA 管理，安装过程不需要拷贝文件到 `.app/Contents/plugins` 或修改 IDEA 的 JAR。
@@ -195,7 +197,7 @@ AI 行书签的 `line` 从 0 开始；`lineText` 可省略，提供时必须保�
 ./gradlew sourceZip
 ```
 
-产物为 `dist/idea-bookmarks-262.11879.100.12-sources.zip`。源码归档包含可编辑模块、官方公开源码快照、Wrapper、工具、测试和文档；官方 IDEA SDK、下载缓存及本机配置不放入归档。
+产物为 `dist/idea-bookmarks-262.11879.100.14-sources.zip`。源码归档包含可编辑模块、官方公开源码快照、Wrapper、工具、测试和文档；官方 IDEA SDK、下载缓存及本机配置不放入归档。
 
 ## 11. 来源与许可
 

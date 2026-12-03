@@ -29,9 +29,19 @@ class BookmarkSavedView {
 class BookmarkRoute {
   var groupId: String = ""
   var currentId: String = ""
+  var diagramRootId: String = ""
   @get:XCollection val order: MutableList<String> = mutableListOf()
   @get:XCollection val completed: MutableList<String> = mutableListOf()
   @get:XCollection val notes: MutableList<BookmarkRouteNote> = mutableListOf()
+  @get:XCollection val profilerSnapshots: MutableList<BookmarkProfilerSnapshot> = mutableListOf()
+  @get:XCollection val profilerFrames: MutableList<BookmarkProfilerFrame> = mutableListOf()
+  @get:XCollection val mavenPaths: MutableList<BookmarkMavenPath> = mutableListOf()
+  @get:XCollection val springTargets: MutableList<BookmarkSpringRuntimeTarget> = mutableListOf()
+}
+
+class BookmarkProfilerSnapshot {
+  var bookmarkId: String = ""
+  var url: String = ""
 }
 
 class BookmarkRouteNote {
@@ -129,7 +139,12 @@ class BookmarkWorkspaceStore(private val project: Project) : PersistentStateComp
     route.completed.clear(); route.completed.addAll(completed)
     val notes = route.notes.filter { it.bookmarkId in ids }.distinctBy { it.bookmarkId }
     route.notes.clear(); route.notes.addAll(notes)
+    route.profilerSnapshots.removeIf { it.bookmarkId !in ids }
+    route.profilerFrames.removeIf { it.bookmarkId !in ids }
+    route.mavenPaths.removeIf { it.bookmarkId !in ids }
+    route.springTargets.removeIf { it.bookmarkId !in ids }
     if (route.currentId !in ids) route.currentId = route.order.firstOrNull().orEmpty()
+    if (route.diagramRootId !in ids) route.diagramRootId = ""
     return copy(route)
   }
 
@@ -138,8 +153,13 @@ class BookmarkWorkspaceStore(private val project: Project) : PersistentStateComp
     require(proposed.order.size == ids.size && proposed.order.toSet() == ids.toSet()) { "路线已变化，请刷新后重试" }
     require(proposed.completed.distinct().size == proposed.completed.size && proposed.completed.all { it in ids }) { "阅读进度引用了无效书签" }
     require(proposed.currentId.isEmpty() || proposed.currentId in ids) { "当前阅读位置无效" }
+    require(proposed.diagramRootId.isEmpty() || proposed.diagramRootId in ids) { "类图根书签已移出路线" }
     require(proposed.notes.map { it.bookmarkId }.distinct().size == proposed.notes.size &&
       proposed.notes.all { it.bookmarkId in ids && it.markdown.length <= 50000 }) { "本站说明引用无效书签或超过 50000 字符" }
+    require(proposed.profilerSnapshots.all { it.bookmarkId in ids && it.url.startsWith("file://") } &&
+      proposed.profilerSnapshots.distinctBy { it.bookmarkId to it.url }.size == proposed.profilerSnapshots.size) {
+      "Profiler 快照引用了无效站点或文件"
+    }
     data.reading.routes.removeIf { it.groupId == proposed.groupId }
     data.reading.routes.add(copy(proposed))
   }
@@ -157,9 +177,71 @@ class BookmarkWorkspaceStore(private val project: Project) : PersistentStateComp
     check(epoch == contextRevision) { "阅读分支已变化，请刷新后重试" }
     val updated = copy(proposed)
     val latest = route(state, proposed.groupId)
+    updated.diagramRootId = latest.diagramRootId
     updated.notes.clear(); updated.notes.addAll(latest.notes)
+    updated.profilerSnapshots.clear(); updated.profilerSnapshots.addAll(latest.profilerSnapshots)
+    updated.profilerFrames.clear(); updated.profilerFrames.addAll(latest.profilerFrames)
+    updated.mavenPaths.clear(); updated.mavenPaths.addAll(latest.mavenPaths)
+    updated.springTargets.clear(); updated.springTargets.addAll(latest.springTargets)
     updated.order.clear(); updated.order.addAll(latest.order)
     updateRoute(state, updated)
+  }
+
+  @Synchronized fun saveRouteDiagramRoot(state: ManagerState, epoch: Long, groupId: String, id: String) {
+    check(epoch == contextRevision) { "阅读分支已变化，请重新打开类图" }
+    val current = route(state, groupId)
+    require(id in current.order) { "类图根书签已移出路线" }
+    current.diagramRootId = id
+    updateRoute(state, current)
+  }
+
+  @Synchronized fun addProfilerSnapshots(state: ManagerState, epoch: Long, groupId: String, id: String, urls: List<String>) {
+    check(epoch == contextRevision) { "阅读分支已变化，请重新选择快照" }
+    val current = route(state, groupId)
+    require(id in current.order) { "快照所属站点已移除" }
+    val existing = current.profilerSnapshots.filter { it.bookmarkId == id }.mapTo(hashSetOf()) { it.url }
+    urls.filter(existing::add).mapTo(current.profilerSnapshots) { url ->
+      BookmarkProfilerSnapshot().also { it.bookmarkId = id; it.url = url }
+    }
+    updateRoute(state, current)
+  }
+
+  @Synchronized fun addMavenPath(state: ManagerState, epoch: Long, groupId: String, id: String, evidence: BookmarkMavenPath) {
+    check(epoch == contextRevision) { "阅读分支已变化，请重新收录依赖路径" }
+    val current = route(state, groupId)
+    require(id in current.order && evidence.pomUrl.startsWith("file://") && evidence.coordinates.size >= 2) { "依赖声明或路径已变化" }
+    if (current.mavenPaths.none { it.bookmarkId == id && it.pomUrl == evidence.pomUrl && it.coordinates == evidence.coordinates }) {
+      current.mavenPaths.add(copy(evidence).also { it.bookmarkId = id })
+      updateRoute(state, current)
+    }
+  }
+
+  @Synchronized fun addProfilerFrame(state: ManagerState, epoch: Long, groupId: String, id: String, frame: BookmarkProfilerFrame) {
+    check(epoch == contextRevision) { "阅读分支已变化，请重新收录栈帧" }
+    val current = route(state, groupId)
+    require(id in current.order && frame.url.startsWith("file://") && frame.metric.isNotBlank() && frame.stack.isNotEmpty()) {
+      "栈帧或所属站点无法定位"
+    }
+    val index = current.profilerFrames.indexOfFirst {
+      it.bookmarkId == id && it.url == frame.url && it.metric == frame.metric && it.thread == frame.thread && it.stack == frame.stack
+    }
+    val previous = current.profilerFrames.getOrNull(index)
+    if (previous != null && previous.snapshotSize == frame.snapshotSize && previous.snapshotModified == frame.snapshotModified) return
+    val saved = copy(frame).also { it.bookmarkId = id }
+    if (index < 0) current.profilerFrames.add(saved) else current.profilerFrames[index] = saved
+    if (current.profilerSnapshots.none { it.bookmarkId == id && it.url == frame.url }) {
+      current.profilerSnapshots.add(BookmarkProfilerSnapshot().also { it.bookmarkId = id; it.url = frame.url })
+    }
+    updateRoute(state, current)
+  }
+
+  @Synchronized fun rememberSpringTarget(state: ManagerState, epoch: Long, groupId: String, id: String, target: BookmarkSpringRuntimeTarget) {
+    check(epoch == contextRevision) { "阅读分支已变化，请重新选择运行上下文" }
+    val current = route(state, groupId)
+    require(id in current.order && target.configuration.isNotBlank() && target.context.isNotBlank()) { "运行上下文或所属站点无法定位" }
+    current.springTargets.removeIf { it.bookmarkId == id }
+    current.springTargets.add(copy(target).also { it.bookmarkId = id })
+    updateRoute(state, current)
   }
 
   /** Save only this step; concurrent progress and other route notes remain current. */

@@ -1,0 +1,16 @@
+<idea-plugin>
+  <dependencies>
+    <module name="intellij.platform.bookmarks"/>
+    <module name="intellij.profiler.common"/>
+    <module name="intellij.profiler.ultimate"/>
+  </dependencies>
+  <extensions defaultExtensionNs="com.intellij">
+    <bookmarks.profilerFrames implementation="com.intellij.ide.bookmark.profiler.IdeaProfilerFrames"/>
+  </extensions>
+  <actions>
+    <action id="Bookmarks.CaptureProfilerFrame" class="com.intellij.ide.bookmark.profiler.CaptureProfilerFrameAction"
+            text="关联到当前阅读站">
+      <add-to-group group-id="Profiler.OpenTreesInNewTabGroup" anchor="last"/>
+    </action>
+  </actions>
+</idea-plugin>

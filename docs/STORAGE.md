@@ -157,4 +157,13 @@ sequenceDiagram
 
 `.12` 为 `BookmarkRoute` 增加 `notes`，每项使用稳定 `bookmarkId` 和 `markdown` 保存本站说明。同一书签在不同分组路线中可有不同说明，公共描述仍只存一次。说明属于个人阅读状态，随 `BookmarkReadingState` 进入原分支上下文，不进入交换 JSON／Markdown；不升级公开格式 3。保存时检查书签快照、分支上下文代次及旧说明，进度和排序操作保留最新说明。旧阅读状态没有 `notes` 时按空集合读取。
 
+开发版本 `.13` 在每条路线中保存原生类图的根书签 ID，以及以站点 ID 和本地文件 URL 关联的 JFR 快照。旧个人状态缺少这些字段时使用空值。进度或排序写入保留当前的图根和快照引用。移出路线的书签会解除对应引用。公开格式 3 继续存放书签、分组、描述和关联，原生数据库对象沿用 Database Tools provider 属性。
+
 格式 2／3 的恢复先按 canonical ID 解析 provider，再在同一模型锁内一次性挂载各组引用。恢复状态按 Invoker 最终 Promise 的完成计数；一次尝试被取消并重试时继续保留完整输入快照并拦截交换写入。原格式 0 的逐组迁移及严格源码锚点校验保持原有逻辑。修复前后的隔离对照见 [canonical-restore-validation.json](evidence/canonical-restore-validation.json)。
+
+
+## 开发包 .14 的图表证据
+
+每条路线的 `mavenPaths` 用站点书签 ID 关联 Maven 根 POM 和已解析的有序坐标。不同路径可以附在同一声明书签。路线的 `springTargets` 保存最近选择的 IDEA 运行配置 ID 和应用上下文名。会话的存活状态以及 Bean 数据来自当前 IDEA 运行会话。
+
+`profilerFrames` 保存站点、JFR 本地 URL、文件大小与修改时间、事件类型、线程标识及有序调用链。Java 帧包含 JVM 方法描述符。个人路线进度、排序和说明编辑会保留上述字段。书签离开路线后，这条路线会清除它对应的图表证据。较早的阅读状态缺少这些字段时按空集合读取。公开交换格式继续使用版本 3。

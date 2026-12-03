@@ -3,7 +3,7 @@
 import argparse
 from pathlib import Path
 import xml.etree.ElementTree as ET
-from build import ROOT, MODULES, product_info, sdk_contents
+from build import ROOT, MODULES, DIAGRAM_COMPILE_JARS, product_info, sdk_contents
 
 
 def write(path, root):
@@ -33,7 +33,7 @@ def setup(sdk):
     order = ET.SubElement(component, "orderEntry", type="module-library")
     library = ET.SubElement(order, "library", name="Official IDEA 2026.2.4 SDK (compile only)")
     classes = ET.SubElement(library, "CLASSES")
-    for path in [*sorted((sdk / "lib").rglob("*.jar")), sdk / "plugins/markdown/lib/intellij.markdown.jar"]:
+    for path in [*sorted((sdk / "lib").rglob("*.jar")), sdk / "plugins/markdown/lib/intellij.markdown.jar", *(sdk / path for paths in DIAGRAM_COMPILE_JARS.values() for path in paths)]:
         if "bookmark" not in path.name.lower():
             ET.SubElement(classes, "root", url="jar://" + path.as_posix() + "!/")
     ET.SubElement(library, "JAVADOC")

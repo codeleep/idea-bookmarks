@@ -6,11 +6,20 @@ import com.intellij.ui.SearchTextField
 import com.intellij.ui.DocumentAdapter
 import javax.swing.event.DocumentEvent
 import com.intellij.openapi.application.ModalityState
+import com.intellij.openapi.fileChooser.FileChooser
+import com.intellij.openapi.fileChooser.FileChooserDescriptorFactory
+import com.intellij.openapi.fileTypes.FileTypeManager
+import com.intellij.openapi.fileTypes.INativeFileType
+import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.Messages
+import com.intellij.openapi.ui.popup.JBPopupFactory
 import com.intellij.ui.ScrollPaneFactory
 import com.intellij.ui.components.JBList
+import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.vfs.VirtualFileManager
+import com.intellij.openapi.wm.ToolWindowManager
 import com.intellij.util.SingleAlarm
 import com.intellij.util.ui.JBUI
 import java.awt.BorderLayout
@@ -57,14 +66,96 @@ class BookmarkReadingPanel(private val project: Project, private val manager: Bo
   private var route: BookmarkRoute? = null
   private var entries = emptyMap<String, BookmarkSearchIndex.Entry>()
   private var configuring = false
+  private var diagram: RouteDiagramSession? = null
+  private var diagramRequest = 0L
+  private var followDiagram = true
+  private var selectingFromDiagram = false
   private val alarm = SingleAlarm({ refresh() }, 100, this, ModalityState.any())
 
-  override fun dispose() = Unit
+  override fun dispose() = closeDiagram()
+
+  private fun closeDiagram() {
+    diagramRequest++
+    diagram?.let(Disposer::dispose)
+    diagram = null
+  }
+
+  fun selectStation(id: String) {
+    if (id !in route?.order.orEmpty() || list.selectedValue == id) return
+    if ((0 until list.model.size).none { list.model.getElementAt(it) == id }) search.text = ""
+    list.setSelectedValue(id, true)
+  }
+
+  fun openClassDiagram(fromThisStation: Boolean = false) {
+    val snapshot = state ?: return
+    val current = route ?: return
+    val id = list.selectedValue ?: return
+    if (DumbService.isDumb(project) || !save()) return
+    val support = BookmarkDiagramSupport.classDiagram() ?: return
+    val root = current.diagramRootId.takeUnless { fromThisStation || it.isBlank() } ?: id
+    val ids = current.order.toHashSet()
+    val bookmarks = manager.bookmarks.filterIsInstance<FileBookmark>().mapNotNull { bookmark ->
+      manager.getBookmarkId(bookmark)?.takeIf { it in ids }?.let { it to bookmark }
+    }.toMap()
+    closeDiagram()
+    val request = diagramRequest
+    val epoch = contextEpoch
+    val group = current.groupId
+    fun isCurrent() = !project.isDisposed && request == diagramRequest && group == currentGroup() &&
+      epoch == store.contextRevision() && revision == manager.stateModificationCount && !manager.isRestoringBookmarks()
+    diagram = support.openClassDiagram(RouteDiagramRequest(project, this, group, root, id, followDiagram, bookmarks),
+      opened = {
+        if (isCurrent()) {
+          val activeState = state ?: snapshot
+          store.saveRouteDiagramRoot(activeState, epoch, group, root)
+          route?.diagramRootId = root
+        }
+      },
+      selected = { bookmarkId ->
+        if (isCurrent() && bookmarkId in route?.order.orEmpty()) {
+          selectingFromDiagram = true
+          try {
+            selectStation(bookmarkId)
+            (parent as? JTabbedPane)?.selectedComponent = this
+            ToolWindowManager.getInstance(project).getToolWindow(BookmarkWorkbenchFactory.ID)?.show()
+          } finally {
+            selectingFromDiagram = false
+          }
+        }
+      })
+  }
 
   override fun uiDataSnapshot(sink: com.intellij.openapi.actionSystem.DataSink) {
     sink[PANEL] = this
     sink[BOOKMARK_ID] = list.selectedValue
     sink[com.intellij.openapi.actionSystem.CommonDataKeys.PROJECT] = project
+  }
+
+  fun canCaptureProfilerFrame(): Boolean = list.selectedValue != null && route != null &&
+    !manager.isRestoringBookmarks() && revision == manager.stateModificationCount && contextEpoch == store.contextRevision()
+
+  fun captureProfilerFrame(frame: BookmarkProfilerFrame) {
+    val snapshot = state ?: return
+    val current = route ?: return
+    val id = list.selectedValue ?: return
+    check(canCaptureProfilerFrame()) { "阅读路线已变化，请重新选择站点" }
+    store.addProfilerFrame(snapshot, contextEpoch, current.groupId, id, frame)
+    refresh()
+  }
+
+  private fun openSpringRuntime(support: BookmarkSpringRuntime, bookmark: FileBookmark, selectContext: Boolean) {
+    val current = route ?: return
+    val id = list.selectedValue ?: return
+    if (!save()) return
+    val epoch = contextEpoch
+    val previous = current.springTargets.firstOrNull { it.bookmarkId == id }.takeUnless { selectContext }
+    support.open(project, bookmark, previous) { target ->
+      val snapshot = state
+      if (snapshot != null && currentGroup() == current.groupId && list.selectedValue == id && epoch == contextEpoch && save()) {
+        store.rememberSpringTarget(snapshot, epoch, current.groupId, id, target)
+        refresh()
+      }
+    }
   }
 
   fun editCurrentNote() {
@@ -90,9 +181,9 @@ class BookmarkReadingPanel(private val project: Project, private val manager: Bo
   private fun currentGroup() = (groups.selectedItem as? BookmarkChoice)?.id
 
   fun refresh() {
-    if (manager.isRestoringBookmarks()) { progress.text = "书签正在恢复…"; open.setEnabled(false); return }
+    if (manager.isRestoringBookmarks()) { closeDiagram(); progress.text = "书签正在恢复…"; open.setEnabled(false); return }
     val snapshot = try { manager.captureForExchange() } catch (error: Exception) {
-      configuring = true; state = null; route = null; list.setListData(emptyArray()); configuring = false
+      closeDiagram(); configuring = true; state = null; route = null; list.setListData(emptyArray()); configuring = false
       selectionChanged(); progress.text = "无法读取书签：${error.localizedMessage.orEmpty()}"; return
     }
     val selected = currentGroup() ?: initialGroup
@@ -102,7 +193,9 @@ class BookmarkReadingPanel(private val project: Project, private val manager: Bo
       groups.model = DefaultComboBoxModel(choices.toTypedArray())
       choices.indexOfFirst { it.id == selected }.takeIf { it >= 0 }?.let { groups.selectedIndex = it }
     }
-    state = snapshot; revision = manager.stateModificationCount; contextEpoch = store.contextRevision()
+    val epoch = store.contextRevision()
+    if (route?.groupId != currentGroup() || contextEpoch != epoch) closeDiagram()
+    state = snapshot; revision = manager.stateModificationCount; contextEpoch = epoch
     entries = BookmarkSearchIndex.fromState(snapshot, project.basePath).entries.associateBy { it.id }
     route = currentGroup()?.let { store.route(snapshot, it) }
     renderRoute()
@@ -115,11 +208,19 @@ class BookmarkReadingPanel(private val project: Project, private val manager: Bo
     val selected = list.selectedValue; val current = route
     if (current != null && selected != null) {
       current.currentId = selected
-      save()
+      if (save() && followDiagram && !selectingFromDiagram) diagram?.focus(selected, true)
     }
     val record = state?.bookmarks?.firstOrNull { it.id == selected }
     val note = current?.notes?.firstOrNull { it.bookmarkId == selected }?.markdown.orEmpty()
-    description.text = MarkdownDescriptions.toHtml(record?.description.orEmpty() + if (note.isEmpty()) "" else "\n\n---\n\n## 本站说明\n\n$note")
+    description.text = MarkdownDescriptions.toHtml(buildString {
+      append(record?.description.orEmpty())
+      if (note.isNotEmpty()) append("\n\n---\n\n## 本站说明\n\n").append(note)
+      val paths = current?.mavenPaths.orEmpty().filter { it.bookmarkId == selected }
+      if (paths.isNotEmpty()) {
+        append("\n\n## Maven 引入链\n")
+        paths.forEach { path -> append("\n- ").append(path.coordinates.joinToString(" → ") { "`$it`" }) }
+      }
+    })
     description.caretPosition = 0
     val position = if (selected == null) -1 else current?.order?.indexOf(selected) ?: -1
     progress.text = "已读 ${current?.completed?.size ?: 0} / ${current?.order?.size ?: 0} · 第 ${if (position < 0) 0 else position + 1} 站"
@@ -152,6 +253,68 @@ class BookmarkReadingPanel(private val project: Project, private val manager: Bo
   internal fun toolWindowMenu() = JPopupMenu().apply {
     add(BookmarkWorkbenchUi.item(open)); add(BookmarkWorkbenchUi.item(reorder))
     add(com.intellij.ide.bookmark.actions.BookmarkSourceMenus.menu(project, list.selectedValue))
+    val selectedBookmark = manager.bookmarks.firstOrNull { manager.getBookmarkId(it) == list.selectedValue }
+    val databaseDiagram = selectedBookmark?.let(BookmarkDiagramSupport::objectDiagram)
+    if (databaseDiagram != null) {
+      add(JMenuItem("在原生数据库图中查看").apply {
+        isEnabled = !manager.isRestoringBookmarks()
+        addActionListener { if (save()) databaseDiagram.openObjectDiagram(project, selectedBookmark) }
+      })
+    }
+    if (BookmarkDiagramSupport.classDiagram() != null) {
+      val canOpen = list.selectedValue != null && !DumbService.isDumb(project) && !manager.isRestoringBookmarks()
+      add(JMenuItem("在原生类图中查看").apply {
+        isEnabled = canOpen
+        addActionListener { openClassDiagram() }
+      })
+      if (route?.diagramRootId?.let { it.isNotBlank() && it != list.selectedValue } == true) {
+        add(JMenuItem("以本站为根打开原生类图").apply {
+          isEnabled = canOpen
+          addActionListener { openClassDiagram(fromThisStation = true) }
+        })
+      }
+      add(JMenuItem(if (followDiagram) "暂停类图跟随路线" else "恢复类图跟随路线").apply {
+        isEnabled = diagram != null
+        addActionListener {
+          followDiagram = !followDiagram
+          list.selectedValue?.let { diagram?.focus(it, followDiagram) }
+        }
+      })
+    }
+    val springRuntime = BookmarkSpringRuntime.get()
+    if (springRuntime != null && selectedBookmark is FileBookmark && selectedBookmark.file.extension in setOf("java", "kt", "xml")) {
+      add(JMenuItem("打开 Spring 运行时 Bean 图").apply {
+        addActionListener { openSpringRuntime(springRuntime, selectedBookmark, false) }
+      })
+      if (route?.springTargets.orEmpty().any { it.bookmarkId == list.selectedValue }) {
+        add(JMenuItem("选择 Spring 运行上下文…").apply {
+          addActionListener { openSpringRuntime(springRuntime, selectedBookmark, true) }
+        })
+      }
+    }
+    val profiler = BookmarkProfilerFrames.get()
+    val frames = route?.profilerFrames.orEmpty().filter { it.bookmarkId == list.selectedValue }
+    if (profiler != null && frames.isNotEmpty()) {
+      add(JMenuItem("恢复 Profiler 栈帧").apply {
+        addActionListener {
+          if (!save()) return@addActionListener
+          if (frames.size == 1) profiler.restore(project, frames.single())
+          else JBPopupFactory.getInstance().createPopupChooserBuilder(frames)
+            .setTitle("选择要恢复的栈帧").setItemChosenCallback { profiler.restore(project, it) }
+            .createPopup().showInFocusCenter()
+        }
+      })
+    }
+    if (FileTypeManager.getInstance().getFileTypeByExtension("jfr").name == "JFR") {
+      add(JMenuItem("关联 Profiler 快照…").apply {
+        isEnabled = list.selectedValue != null && !manager.isRestoringBookmarks()
+        addActionListener { addProfilerSnapshots() }
+      })
+      val snapshots = route?.profilerSnapshots.orEmpty().filter { it.bookmarkId == list.selectedValue }
+      if (snapshots.isNotEmpty()) add(JMenuItem("打开关联的 Profiler 快照").apply {
+        addActionListener { openProfilerSnapshots(snapshots) }
+      })
+    }
     add(JMenuItem("编辑本站说明…").apply {
       isEnabled = list.selectedValue != null && !manager.isRestoringBookmarks()
       addActionListener { editCurrentNote() }
@@ -166,6 +329,35 @@ class BookmarkReadingPanel(private val project: Project, private val manager: Bo
       addActionListener { BookmarkWorkbenchFactory.open(project, 2, currentGroup(), list.selectedValue) }
     })
     addSeparator(); add(BookmarkWorkbenchUi.item(reset))
+  }
+
+  private fun addProfilerSnapshots() {
+    val current = route ?: return
+    val station = list.selectedValue ?: return
+    val epoch = contextEpoch
+    val chooser = FileChooserDescriptorFactory.createMultipleFilesNoJarsDescriptor()
+      .withTitle("选择 IDEA Profiler 的 JFR 快照")
+      .withFileFilter { it.isInLocalFileSystem && it.fileType.name == "JFR" }
+    val files = FileChooser.chooseFiles(chooser, this, project, null)
+    if (files.isEmpty()) return
+    if (epoch != contextEpoch || current.groupId != currentGroup() || !save()) {
+      Messages.showInfoMessage(project, "阅读路线已变化，请重新选择快照。", "Profiler 快照")
+      return
+    }
+    val snapshot = state ?: return
+    store.addProfilerSnapshots(snapshot, epoch, current.groupId, station, files.map { it.url })
+    refresh()
+  }
+
+  private fun openProfilerSnapshots(snapshots: List<BookmarkProfilerSnapshot>) {
+    if (!save()) return
+    val missing = snapshots.filter { evidence ->
+      val file = VirtualFileManager.getInstance().findFileByUrl(evidence.url) ?: return@filter true
+      val type = (file.fileType as? INativeFileType)?.takeIf { it.name == "JFR" } ?: return@filter true
+      !type.openFileInAssociatedApplication(project, file)
+    }
+    if (missing.isNotEmpty()) Messages.showInfoMessage(project,
+      "部分 JFR 文件无法打开。请检查本地文件并重新关联。", "Profiler 快照")
   }
 
   private fun createPanel(): JComponent = JPanel(BorderLayout(0, JBUI.scale(8))).apply {
