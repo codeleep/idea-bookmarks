@@ -162,8 +162,16 @@ sequenceDiagram
 格式 2／3 的恢复先按 canonical ID 解析 provider，再在同一模型锁内一次性挂载各组引用。恢复状态按 Invoker 最终 Promise 的完成计数；一次尝试被取消并重试时继续保留完整输入快照并拦截交换写入。原格式 0 的逐组迁移及严格源码锚点校验保持原有逻辑。修复前后的隔离对照见 [canonical-restore-validation.json](evidence/canonical-restore-validation.json)。
 
 
-## 开发包 .14 的图表证据
+## 7. 个人路线的图表证据
 
-每条路线的 `mavenPaths` 用站点书签 ID 关联 Maven 根 POM 和已解析的有序坐标。不同路径可以附在同一声明书签。路线的 `springTargets` 保存最近选择的 IDEA 运行配置 ID 和应用上下文名。会话的存活状态以及 Bean 数据来自当前 IDEA 运行会话。
+下表列出 `.14` 随 `BookmarkReadingState` 保存的路线字段。
 
-`profilerFrames` 保存站点、JFR 本地 URL、文件大小与修改时间、事件类型、线程标识及有序调用链。Java 帧包含 JVM 方法描述符。个人路线进度、排序和说明编辑会保留上述字段。书签离开路线后，这条路线会清除它对应的图表证据。较早的阅读状态缺少这些字段时按空集合读取。公开交换格式继续使用版本 3。
+| 字段 | 保存内容 |
+| --- | --- |
+| `diagramRootId` | 这条路线的类图根书签 ID。 |
+| `mavenPaths` | 站点书签 ID、根 POM 与已解析的有序坐标。同一声明书签可关联多条路径。 |
+| `springTargets` | 站点最近选中的运行配置 ID 和应用上下文名。实时 Bean 数据来自对应 IDEA 会话。 |
+| `profilerSnapshots` | 站点关联的本地 JFR URL。 |
+| `profilerFrames` | 站点、JFR URL 与文件识别信息、采样事件、线程和有序调用链。Java 帧包含 JVM 方法描述符。 |
+
+进度、排序和说明编辑保留这些字段。书签移出路线后清理该路线中与它对应的图表记录。较早的阅读状态按空图根或空集合读取缺失字段。公开交换继续使用格式 3；离线整理保留个人阅读状态。[导入导出说明](IMPORT_EXPORT.md#5-json-与-ai-工具的关系) · [AI 证据采集步骤](AI_BOOKMARKS.md#101-证据采集与记录位置)

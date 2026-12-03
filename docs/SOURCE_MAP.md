@@ -23,6 +23,8 @@
 | 父分组选择器 | `modules/core/src/com/intellij/ide/bookmark/ui/GroupParentDialog.kt` |
 | 任意深度的树与节点定位 | `ui/tree/RootNode.kt`、`ui/tree/GroupNode.kt`、`ui/GroupBookmarkVisitor.kt` |
 | 工具窗口、弹窗和树节点 | `modules/core/src/com/intellij/ide/bookmark/ui/` |
+| 阅读路线、图根与证据状态 | `BookmarkReadingPanel.kt`、`BookmarkWorkspaceStore.kt`、`BookmarkAnalysisEvidence.kt` |
+| 原生图表与采样视图适配 | `modules/diagrams/`、`modules/database-diagrams/`、`modules/spring-runtime/`、`modules/maven-diagrams/`、`modules/profiler-frames/` |
 | 服务、工具窗口、Action 注册 | `modules/core/resources/intellij.platform.bookmarks.xml` |
 | 调试断点列表 | `modules/debugger/src/com/intellij/platform/debugger/impl/bookmarks/BreakpointListProvider.kt` |
 | VCS Log 适配 | `modules/vcs/src/com/intellij/platform/vcs/log/impl/bookmarks/VcsLogBookmarkProvider.kt` |
@@ -79,4 +81,4 @@ flowchart LR
 
 平台原有的 `BranchContextTracker` 和 `WorkingContextManager` 保持不变。本插件注册同 ID 的新版书签上下文适配器，移除原来会展开树结构的那个适配器，运行中只有一个 `bookmarks` 提供器。旧归档、新归档和原有开关继续使用相同协议。
 
-AI 使用 `tools/bookmarks_store.py` 编辑导出的 JSON，工具负责源版本检查、XML 编码、归档范围、备份及原子替换。完整格式见 [存储说明](STORAGE.md)，操作规范见 [AI 指南](AI_BOOKMARKS.md)。
+AI 使用 `tools/bookmarks_store.py` 编辑导出的共享 JSON，工具负责源版本检查、XML 编码、归档范围、备份及原子替换。原生图表证据由 IDEA 采集并保存在个人路线。[存储说明](STORAGE.md) · [AI 任务模板](AI_BOOKMARKS.md#102-可复制任务)
