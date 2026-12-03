@@ -1,6 +1,6 @@
-# Bookmarks Markdown 与树形分组验证记录
+# Bookmarks 安装与功能验证记录
 
-这份记录是版本 `.2` 的历史记录。版本 `.3` 的多组引用、共享描述和删除规则见 [多组书签说明](MULTI_GROUP.md) 及 `evidence/gui-multigroup-validation.json`。版本 `.4` 的新存储、AI 工具及分支链路见 [存储说明](STORAGE.md) 和当前 `evidence/runtime-validation.json`。
+第 1–6 节记录版本 `.2` 的 Markdown 和树形分组验证。原生图表及正式附件的结果见 [.14 验证](#7-14-原生图表联动验证)。多组引用、共享描述与删除规则见[多组书签说明](MULTI_GROUP.md)，新存储、AI 工具和分支链路见[存储说明](STORAGE.md)。
 
 ## 1. 结论与环境
 
@@ -97,3 +97,20 @@ export BOOKMARKS_IDEA_HOME="/你的路径/IntelliJ IDEA.app"
 当前验收范围为官方 IDEA 2026.2.4 本地桌面模式。Remote Development、其他 IDEA 版本、Windows/Linux 界面、全部官方平台回归测试，以及卸载回退未纳入本次验收。调试器与 VCS 模块已编译和加载，未逐项验证其全部交互。
 
 内置 Markdown 插件为必需依赖，不能禁用。完整原生编辑页遵循 IDEA 的 Markdown 设置和已启用扩展；工具窗口中的轻量只读预览与原生 JCEF 预览的渲染范围不同。旧版不支持分组父子关系，降级前需要备份书签状态。
+
+## 7. .14 原生图表联动验证
+
+2026-12-03 在已激活的隔离 IntelliJ IDEA 2026.2.4（`262.11879.100`）桌面运行验证。下表标明实际使用的本地开发包及经过的操作。
+
+| 能力 | 本地包 | 已验证结果 |
+| --- | --- | --- |
+| Java 类图 | `.13` | 原生类图显示继承路线；站点与图节点双向定位、重复收录复用 ID、图根与站点重开恢复通过。 |
+| Endpoints 服务图 | `.13` | 从控制器书签打开原生服务图；从选中的服务边在 Find 打开请求使用位置。 |
+| 数据库 ER 图 | `.13` | DDL 数据源渲染表和外键；选中表收录、重复收录复用及从对象书签重开通过。 |
+| Spring Bean 图 | `.14` | 从 Java 配置书签打开静态图并定位配置源码；分别运行两个 profile，原生图显示各自的 Bean，停止后识别会话结束。 |
+| Maven 依赖图 | `.14` | 多模块的直接依赖定位到当前图根 POM 的 `artifactId`；传递链保存版本、作用域与顺序，并能在重启后查看。 |
+| Profiler | `.14` | JFR 主火焰图能够区分同名重载及线程。关闭快照再打开和退出 IDEA 再恢复均命中原线程与调用链。 |
+
+正式 Release `v262.11879.100.14` 的实际安装 ZIP 通过 443 项 IDEA 进程内检查和 62 项 Python 测试。下载后核对了全部 5 个附件，源码 ZIP 的 402 个文件与发布提交一致。[Release](https://github.com/codeleep/idea-bookmarks/releases/tag/v262.11879.100.14) · [运行检查报告](https://github.com/codeleep/idea-bookmarks/releases/download/v262.11879.100.14/runtime-validation.json) · [发布流水线](https://github.com/codeleep/idea-bookmarks/actions/runs/47062468164)
+
+复验时分别核对图根恢复、运行上下文状态、Maven 声明位置和 JFR 栈帧。[桌面操作步骤](SOURCE_READING.md#10-原生图表联动)

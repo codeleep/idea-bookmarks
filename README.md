@@ -16,6 +16,8 @@
 | 插件版本 | `262.11879.100.14` |
 | 验证环境 | 官方 IDEA 2026.2.4，macOS Apple Silicon，Java 25 |
 
+查看日常操作或直接给 AI 布置整理任务。[原生图表说明](docs/SOURCE_READING.md#10-原生图表联动) · [AI 使用与任务模板](docs/AI_BOOKMARKS.md#102-可复制任务) · [实机与发布验证](docs/VALIDATION.md#7-14-原生图表联动验证)
+
 **安装采用 IDEA 的用户级插件更新机制。** 沿用官方插件 ID、Action ID 和服务接口，使用带稳定 ID 的独立书签表、分组树及引用结构，开发版本在用户插件目录中优先加载。IDE 中只有一套 Bookmarks，现有 Java、VCS、调试器和任务上下文可以继续使用相同接口。卸载这个用户级更新并重启后，IDEA 会使用安装目录内原有的内置版本；新格式数据的降级边界见 [存储说明](docs/STORAGE.md)。
 
 ## 2. 目录与修改入口
@@ -168,7 +170,9 @@ AI 行书签的 `line` 从 0 开始；`lineText` 可省略，提供时必须保�
 
 [存储结构说明](docs/STORAGE.md) 列出了格式、位置、迁移、设置和降级边界。[AI 整理指南](docs/AI_BOOKMARKS.md) 提供当前项目及指定 Git 分支历史的导出、编辑、校验、写回和验收步骤。工具要求目标项目关闭，校验源文件版本并自动备份，避免覆盖其他分支的上下文。
 
-`.12` 在原生“⋮ → 源码分析”中连接定义、文档、实现、继承、重写、调用、引用、数据流、类图与代码历史。可从原生 Find／层次结果选择位置加入分组，并在阅读路线编辑独立的 Markdown“本站说明”。类图按宿主语言模块和授权情况启用；隔离 SDK 未具备 Java 类图正向渲染条件，验收边界见 [源码阅读与原生能力](docs/SOURCE_READING.md)。
+`.12` 在原生“⋮ → 源码分析”中连接定义、文档、实现、继承、重写、调用、引用、数据流、类图与代码历史。可从原生 Find／层次结果选择位置加入分组，并在阅读路线编辑独立的 Markdown“本站说明”。
+
+`.14` 支持 Java 类图与路线双向定位、原生服务图和数据库 ER 图、Spring Bean 图与运行上下文、Maven 声明及引入链，以及 Profiler 栈帧复位。图表入口随 IDEA 启用的宿主模块和授权提供。个人路线证据由 IDEA 采集，AI 可按任务模板利用这些证据整理站点。[原生图表使用说明](docs/SOURCE_READING.md#10-原生图表联动) · [AI 整理步骤](docs/AI_BOOKMARKS.md#10-用原生图表组织阅读路线)
 
 ## 9. 导入、导出与分享
 
@@ -189,7 +193,9 @@ AI 行书签的 `line` 从 0 开始；`lineText` 可省略，提供时必须保�
 ./gradlew verifyOriginalSources smokeTest
 ```
 
-自动检查共 432 项，覆盖插件实际加载、原生 Markdown 文档及编辑器提供器、编辑回写、多层分组、循环拦截、嵌套导航、XML 恢复和旧数据迁移，以及多组引用、共享描述、删除范围和代码行位置变化。新版增加格式 2、原版分支保存/恢复、严格校验、未知 provider 保留和 AI 写入格式与 IDE 读取的联通检查。导入导出新增真实导航、可移植 JSON 与离线工具互通、合并冲突、备份失败拦截、旧编辑缓冲区隔离和预览过期保护检查。精确锚点新增缩进、Tab、尾空白、中文、严格失效节点及原版保护检查，另在已发布 `.6` 上通过 31 项兼容检查并完成真实界面跳转，记录见 `docs/evidence/exact-anchor-validation.json`。全文搜索增加完整正文、代码块、长行尾部、中文、组合匹配、共享去重、Unicode 摘要偏移及工具栏注册检查；实际界面搜索和跳转记录见 `docs/evidence/gui-search-validation.json`。书签图标提示新增名称、中文及特殊字符、共享更新、空描述和只读性检查。断点列表新增 27 项原生检查，覆盖真实断点的单选/批量启停、混合状态、颜色恢复、禁用后导航、选择范围、过期选择及书签数据只读性；GUI 验证记录见 `docs/evidence/gui-breakpoints-validation.json`。工作台新增格式 3、关系合并与端点重映射、内部链接、文件复核、共享快照、过期防护和重启恢复检查，GUI 记录见 `docs/evidence/gui-workbench-validation.json`。布局调整新增 340 像素宽度下的按钮检查、路线顺序与最新进度保留、无效排序拦截和主工具栏入口整理，GUI 记录见 `docs/evidence/gui-action-layout-validation.json`。历史 GUI 检查见 `docs/VALIDATION.md`，当前验证见 `docs/evidence/runtime-validation.json`。
+截至 `.12` 的 432 项进程内检查，覆盖插件实际加载、原生 Markdown 文档及编辑器提供器、编辑回写、多层分组、循环拦截、嵌套导航、XML 恢复和旧数据迁移，以及多组引用、共享描述、删除范围和代码行位置变化。新版增加格式 2、原版分支保存/恢复、严格校验、未知 provider 保留和 AI 写入格式与 IDE 读取的联通检查。导入导出新增真实导航、可移植 JSON 与离线工具互通、合并冲突、备份失败拦截、旧编辑缓冲区隔离和预览过期保护检查。精确锚点新增缩进、Tab、尾空白、中文、严格失效节点及原版保护检查，另在已发布 `.6` 上通过 31 项兼容检查并完成真实界面跳转，记录见 `docs/evidence/exact-anchor-validation.json`。全文搜索增加完整正文、代码块、长行尾部、中文、组合匹配、共享去重、Unicode 摘要偏移及工具栏注册检查；实际界面搜索和跳转记录见 `docs/evidence/gui-search-validation.json`。书签图标提示新增名称、中文及特殊字符、共享更新、空描述和只读性检查。断点列表新增 27 项原生检查，覆盖真实断点的单选/批量启停、混合状态、颜色恢复、禁用后导航、选择范围、过期选择及书签数据只读性；GUI 验证记录见 `docs/evidence/gui-breakpoints-validation.json`。工作台新增格式 3、关系合并与端点重映射、内部链接、文件复核、共享快照、过期防护和重启恢复检查，GUI 记录见 `docs/evidence/gui-workbench-validation.json`。布局调整新增 340 像素宽度下的按钮检查、路线顺序与最新进度保留、无效排序拦截和主工具栏入口整理，GUI 记录见 `docs/evidence/gui-action-layout-validation.json`。.12 运行明细见[历史运行报告](docs/evidence/runtime-validation.json)。
+
+`.14` 的正式发布包通过 443 项 IDEA 运行检查和 62 项 Python 测试。类图、Spring、Maven 和 Profiler 的桌面验证覆盖见 [实机与发布验证](docs/VALIDATION.md#7-14-原生图表联动验证)。
 
 生成可分享的完整工程源码包。
 
